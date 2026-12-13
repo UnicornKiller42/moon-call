@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Moon Call</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%233ef08a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="term">
+    <header>
+      <h1>MOON CALL</h1>
+      <p class="privacy">Audio stays peer-to-peer or on this device. Nothing is uploaded or recorded.</p>
+    </header>
+
+    <section class="panel" aria-label="Radio link">
+      <div id="link-host">
+        <pre id="link" aria-label="Earth to Moon radio link"></pre>
+      </div>
+      <div class="meta">
+        <p id="phase">STANDBY</p>
+        <p id="speaker">SPEAKER IDLE</p>
+      </div>
+      <p class="hint" id="legend">&gt; outbound &nbsp;&nbsp; * moon &nbsp;&nbsp; &lt; return &nbsp;&nbsp; # echo at Earth</p>
+      <p id="readout"></p>
+      <p id="hear-delay" class="hint"></p>
+      <div class="ends">
+        <span>PERIGEE 363,300 km</span>
+        <span>APOGEE 405,500 km</span>
+      </div>
+      <label class="field" for="distance">DISTANCE</label>
+      <input id="distance" type="range" min="363300" max="405500" step="100" value="384400">
+      <p class="hint">Light-time = distance / 299,792 km/s. Mean gap 384,400 km.</p>
+    </section>
+
+    <section class="panel" aria-label="Solo moon bounce">
+      <h2>SOLO MOON BOUNCE</h2>
+      <div class="row">
+        <button id="solo" type="button" aria-pressed="false">[ SOLO MOON BOUNCE ]</button>
+        <button id="filter" type="button" aria-pressed="false">[ RADIO FILTER ]</button>
+        <button id="beep" type="button">[ SEND TEST BEEP ]</button>
+      </div>
+      <p id="solo-status" class="status">Press the beep to try the delay with no microphone.</p>
+    </section>
+
+    <section class="panel" aria-label="Two-person call">
+      <h2>TWO-PERSON CALL</h2>
+      <p class="hint">One station creates an offer. The other pastes it, applies it, and sends the reply back. Paste that reply and apply it. No call server.</p>
+      <div class="row">
+        <button id="create" type="button">[ CREATE CALL LINK / OFFER ]</button>
+        <button id="apply" type="button">[ APPLY THEIR CODE ]</button>
+      </div>
+      <label class="field" for="mine">YOUR CODE</label>
+      <textarea id="mine" readonly rows="4" spellcheck="false" autocomplete="off"></textarea>
+      <div class="row">
+        <button id="copy" type="button">[ COPY ]</button>
+      </div>
+      <label class="field" for="theirs">THEIR CODE</label>
+      <textarea id="theirs" rows="4" spellcheck="false" autocomplete="off" placeholder="Paste an offer or a reply"></textarea>
+      <pre id="bars" aria-label="Uplink and downlink"></pre>
+      <p id="call-status" class="status">Idle. Create an offer, or paste theirs.</p>
+      <div class="row">
+        <button id="mute" type="button" aria-pressed="false">[ MUTE ]</button>
+        <button id="hangup" type="button">[ HANG UP ]</button>
+      </div>
+    </section>
+  </main>
+  <span id="probe-ascii" aria-hidden="true">0000000000</span>
+  <span id="probe-box" aria-hidden="true">╔═╗╚╝║═╔═╗</span>
+  <script src="app.js"></script>
+</body>
+</html>
