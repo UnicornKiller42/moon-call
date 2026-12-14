@@ -193,6 +193,92 @@
     }
   };
 
+  // src/quality.ts
+  function linkQualityLine(sample) {
+    return `${roundTripWords(sample.roundTripSeconds)} ${lossWords(sample.packetsReceived, sample.packetsLost)}`;
+  }
+  function sampleFromStats(stats) {
+    const reports = [];
+    stats.forEach((report) => {
+      if (report && typeof report.type === "string") reports.push(report);
+    });
+    let roundTripSeconds2 = selectedRoundTrip(reports);
+    if (roundTripSeconds2 === null) roundTripSeconds2 = nominatedRoundTrip(reports);
+    if (roundTripSeconds2 === null) roundTripSeconds2 = remoteAudioRoundTrip(reports);
+    let packetsReceived = 0;
+    let packetsLost = 0;
+    for (const report of reports) {
+      if (report.type !== "inbound-rtp" || !isAudio(report)) continue;
+      packetsReceived += count(report.packetsReceived);
+      packetsLost += count(report.packetsLost);
+    }
+    return { roundTripSeconds: roundTripSeconds2, packetsReceived, packetsLost };
+  }
+  function selectedRoundTrip(reports) {
+    let selectedId = "";
+    for (const report of reports) {
+      if (report.type === "transport" && typeof report.selectedCandidatePairId === "string") {
+        selectedId = report.selectedCandidatePairId;
+      }
+    }
+    if (!selectedId) return null;
+    for (const report of reports) {
+      if (report.type === "candidate-pair" && report.id === selectedId) {
+        return nonNegative(report.currentRoundTripTime);
+      }
+    }
+    return null;
+  }
+  function nominatedRoundTrip(reports) {
+    for (const report of reports) {
+      if (report.type !== "candidate-pair" || report.state !== "succeeded" || report.nominated !== true) continue;
+      const roundTrip = nonNegative(report.currentRoundTripTime);
+      if (roundTrip !== null) return roundTrip;
+    }
+    return null;
+  }
+  function remoteAudioRoundTrip(reports) {
+    for (const report of reports) {
+      if (report.type !== "remote-inbound-rtp" || !isAudio(report)) continue;
+      const roundTrip = nonNegative(report.roundTripTime);
+      if (roundTrip !== null) return roundTrip;
+    }
+    return null;
+  }
+  function isAudio(report) {
+    return report.kind === "audio" || report.mediaType === "audio";
+  }
+  function nonNegative(value) {
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+    return value;
+  }
+  function count(value) {
+    const number = nonNegative(value);
+    if (number === null) return 0;
+    return Math.floor(number);
+  }
+  function grouped(value) {
+    return String(Math.trunc(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+  function roundTripWords(seconds) {
+    const roundTrip = nonNegative(seconds);
+    if (roundTrip === null) return "Round trip not measured yet.";
+    const milliseconds = Math.round(roundTrip * 1e3);
+    if (milliseconds < 1e3) {
+      const unit = milliseconds === 1 ? "millisecond" : "milliseconds";
+      return `Round trip ${grouped(milliseconds)} ${unit}.`;
+    }
+    return `Round trip ${(Math.round(roundTrip * 100) / 100).toFixed(2)} seconds.`;
+  }
+  function lossWords(received, lost) {
+    const got = count(received);
+    const dropped = count(lost);
+    const total = got + dropped;
+    if (total === 0) return "No audio packets yet.";
+    if (dropped === 0) return "No packets lost.";
+    return `${grouped(dropped)} of ${grouped(total)} packets lost.`;
+  }
+
   // src/signal.ts
   function encodeSignal(signal) {
     const bytes = new TextEncoder().encode(JSON.stringify(signal));
@@ -253,6 +339,11 @@
     }
     hasOutbound() {
       return this.outbound.length > 0;
+    }
+    async linkSample() {
+      const pc = this.pc;
+      if (!pc || pc.connectionState !== "connected") return null;
+      return sampleFromStats(await pc.getStats());
     }
     async createOffer() {
       this.resetPc();
@@ -318,6 +409,7 @@
         this.onRemote(first ?? new MediaStream([event.track]));
       };
       pc.onconnectionstatechange = () => {
+        if (this.pc !== pc) return;
         this.onState(pc.connectionState);
       };
       return pc;
@@ -459,6 +551,7 @@
   var mine = must("mine");
   var theirs = must("theirs");
   var callStatus = must("call-status");
+  var linkQuality = must("link-quality");
   var probeAscii = must("probe-ascii");
   var probeBox = must("probe-box");
   var radio = null;
@@ -474,6 +567,8 @@
   var lastBounce = 0;
   var lastUp = 0;
   var lastDown = 0;
+  var qualityTimer = 0;
+  var qualityGeneration = 0;
   distanceInput.min = String(PERIGEE_KM);
   distanceInput.max = String(APOGEE_KM);
   distanceInput.addEventListener("input", () => {
@@ -734,14 +829,49 @@ ${barLine("DOWNLINK", 0)}`);
       if (state === "connected") {
         const one = oneWaySeconds(currentKm());
         callStatus.textContent = `Connected. You hear them ${one.toFixed(2)} s after they speak.`;
+        watchQuality(true);
       } else if (state === "disconnected") {
+        watchQuality(false);
         callStatus.textContent = "Link dropped.";
       } else if (state === "failed") {
+        watchQuality(false);
         callStatus.textContent = "Link failed. Create a new offer and try again.";
+      } else if (state === "closed") {
+        watchQuality(false);
       }
     };
     link = session;
     return session;
+  }
+  function watchQuality(live) {
+    window.clearInterval(qualityTimer);
+    qualityTimer = 0;
+    qualityGeneration += 1;
+    const generation = qualityGeneration;
+    if (!live) {
+      setText(linkQuality, "");
+      linkQuality.hidden = true;
+      return;
+    }
+    linkQuality.hidden = false;
+    setText(linkQuality, "Measuring the link.");
+    const tick = () => {
+      void paintQuality(generation);
+    };
+    tick();
+    qualityTimer = window.setInterval(tick, 1e3);
+  }
+  async function paintQuality(generation) {
+    const session = link;
+    if (!session || generation !== qualityGeneration) return;
+    try {
+      const sample = await session.linkSample();
+      if (generation !== qualityGeneration) return;
+      setText(linkQuality, sample ? linkQualityLine(sample) : "Measuring the link.");
+    } catch {
+      if (generation !== qualityGeneration) return;
+      setText(linkQuality, "Measuring the link.");
+    }
   }
   function paintSolo() {
     soloBtn.textContent = soloOn ? "[ SOLO MOON BOUNCE ON ]" : "[ SOLO MOON BOUNCE ]";

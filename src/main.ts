@@ -2,6 +2,7 @@ import { Radio, levelOf } from "./audio.ts";
 import { MoonLink } from "./call.ts";
 import { barLine, bouncePhase, pruneFlights, renderLink, type Flight } from "./link.ts";
 import { PERIGEE_KM, APOGEE_KM, oneWaySeconds, readoutLine } from "./physics.ts";
+import { linkQualityLine } from "./quality.ts";
 
 const distanceInput = must<HTMLInputElement>("distance");
 const readout = must<HTMLParagraphElement>("readout");
@@ -23,6 +24,7 @@ const hangupBtn = must<HTMLButtonElement>("hangup");
 const mine = must<HTMLTextAreaElement>("mine");
 const theirs = must<HTMLTextAreaElement>("theirs");
 const callStatus = must<HTMLParagraphElement>("call-status");
+const linkQuality = must<HTMLParagraphElement>("link-quality");
 const probeAscii = must<HTMLSpanElement>("probe-ascii");
 const probeBox = must<HTMLSpanElement>("probe-box");
 
@@ -39,6 +41,8 @@ let remoteOn = false;
 let lastBounce = 0;
 let lastUp = 0;
 let lastDown = 0;
+let qualityTimer = 0;
+let qualityGeneration = 0;
 
 distanceInput.min = String(PERIGEE_KM);
 distanceInput.max = String(APOGEE_KM);
@@ -319,14 +323,51 @@ function ensureLink(): MoonLink {
     if (state === "connected") {
       const one = oneWaySeconds(currentKm());
       callStatus.textContent = `Connected. You hear them ${one.toFixed(2)} s after they speak.`;
+      watchQuality(true);
     } else if (state === "disconnected") {
+      watchQuality(false);
       callStatus.textContent = "Link dropped.";
     } else if (state === "failed") {
+      watchQuality(false);
       callStatus.textContent = "Link failed. Create a new offer and try again.";
+    } else if (state === "closed") {
+      watchQuality(false);
     }
   };
   link = session;
   return session;
+}
+
+function watchQuality(live: boolean): void {
+  window.clearInterval(qualityTimer);
+  qualityTimer = 0;
+  qualityGeneration += 1;
+  const generation = qualityGeneration;
+  if (!live) {
+    setText(linkQuality, "");
+    linkQuality.hidden = true;
+    return;
+  }
+  linkQuality.hidden = false;
+  setText(linkQuality, "Measuring the link.");
+  const tick = (): void => {
+    void paintQuality(generation);
+  };
+  tick();
+  qualityTimer = window.setInterval(tick, 1000);
+}
+
+async function paintQuality(generation: number): Promise<void> {
+  const session = link;
+  if (!session || generation !== qualityGeneration) return;
+  try {
+    const sample = await session.linkSample();
+    if (generation !== qualityGeneration) return;
+    setText(linkQuality, sample ? linkQualityLine(sample) : "Measuring the link.");
+  } catch {
+    if (generation !== qualityGeneration) return;
+    setText(linkQuality, "Measuring the link.");
+  }
 }
 
 function paintSolo(): void {

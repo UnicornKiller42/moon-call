@@ -1,3 +1,4 @@
+import { sampleFromStats, type LinkSample } from "./quality.ts";
 import { decodeSignal, encodeSignal, type Signal } from "./signal.ts";
 
 const ICE: RTCConfiguration = {
@@ -20,6 +21,12 @@ export class MoonLink {
 
   hasOutbound(): boolean {
     return this.outbound.length > 0;
+  }
+
+  async linkSample(): Promise<LinkSample | null> {
+    const pc = this.pc;
+    if (!pc || pc.connectionState !== "connected") return null;
+    return sampleFromStats(await pc.getStats());
   }
 
   async createOffer(): Promise<string> {
@@ -93,6 +100,7 @@ export class MoonLink {
       this.onRemote(first ?? new MediaStream([event.track]));
     };
     pc.onconnectionstatechange = () => {
+      if (this.pc !== pc) return;
       this.onState(pc.connectionState);
     };
     return pc;

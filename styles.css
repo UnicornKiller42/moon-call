@@ -127,6 +127,17 @@ button:disabled {
   color: var(--amber);
 }
 
+#stun-notice,
+#link-quality {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+#link-quality {
+  margin: 8px 0 0;
+  color: var(--amber);
+}
+
 .meta {
   display: flex;
   justify-content: space-between;

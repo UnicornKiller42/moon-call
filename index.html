@@ -47,6 +47,7 @@
     <section class="panel" aria-label="Two-person call">
       <h2>TWO-PERSON CALL</h2>
       <p class="hint">One station creates an offer. The other pastes it, applies it, and sends the reply back. Paste that reply and apply it. No call server.</p>
+      <p class="hint" id="stun-notice">The WebRTC connection uses Google's public STUN server (stun.l.google.com:19302) only to discover a network route. No audio goes through it.</p>
       <div class="row">
         <button id="create" type="button">[ CREATE CALL LINK / OFFER ]</button>
         <button id="apply" type="button">[ APPLY THEIR CODE ]</button>
@@ -60,6 +61,7 @@
       <textarea id="theirs" rows="4" spellcheck="false" autocomplete="off" placeholder="Paste an offer or a reply"></textarea>
       <pre id="bars" aria-label="Uplink and downlink"></pre>
       <p id="call-status" class="status">Idle. Create an offer, or paste theirs.</p>
+      <p id="link-quality" class="quality" hidden></p>
       <div class="row">
         <button id="mute" type="button" aria-pressed="false">[ MUTE ]</button>
         <button id="hangup" type="button">[ HANG UP ]</button>
